@@ -1,0 +1,37 @@
+name: daily-blog
+on:
+  schedule:
+    - cron: "30 0 * * *"   # 6:00 AM India time
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: daily-blog
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install anthropic markdown
+      - if: github.event_name != 'push'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          POSTS_PER_DAY: ${{ vars.POSTS_PER_DAY }}
+        run: |
+          python generate.py
+          git config user.name blog-bot
+          git config user.email blog-bot@users.noreply.github.com
+          git add -A drafts topics.txt
+          git diff --cached --quiet || (git commit -m "New drafts" && git push)
+      - env:
+          ADSENSE_ID: ${{ vars.ADSENSE_ID }}
+        run: python build.py
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - uses: actions/deploy-pages@v4
